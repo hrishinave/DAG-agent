@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from pathlib import Path
 
@@ -200,6 +201,42 @@ def parse_skill_json(text: str) -> dict:
     return {}
 
 
+def _critic_word_count_evidence(query: str, resolved: list[dict]) -> dict | None:
+    """Return deterministic whitespace-token evidence for a Critic prompt."""
+    match = re.search(
+        r"\bexactly\s+(\d+)\s+whitespace-separated\s+words?\b",
+        query,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    draft = None
+    for item in resolved:
+        if not isinstance(item, dict) or item.get("kind") != "upstream":
+            continue
+        output = item.get("output")
+        if isinstance(output, dict):
+            for field in ("summary", "final_answer", "text"):
+                value = output.get(field)
+                if isinstance(value, str) and value.strip():
+                    draft = value
+                    break
+        elif isinstance(output, str) and output.strip():
+            draft = output
+        if draft:
+            break
+    if not draft:
+        return None
+    tokens = draft.split()
+    return {
+        "required_count": int(match.group(1)),
+        "actual_count": len(tokens),
+        "tokens": tokens,
+        "passes": len(tokens) == int(match.group(1)),
+        "draft": draft,
+    }
+
+
 # ── MCP tool schemas exposed through the gateway tools= channel ──────────────
 
 _TOOL_CATALOG = {
@@ -245,6 +282,28 @@ def tool_payload(tool_names: list[str]) -> list[dict] | None:
     return [_TOOL_CATALOG[n] for n in tool_names if n in _TOOL_CATALOG]
 
 
+def _output_contract_error(skill_name: str, parsed: dict,
+                           successors: list[NodeSpec]) -> str | None:
+    """Validate fields the orchestrator relies on for control flow."""
+    if not parsed:
+        return f"{skill_name} returned no parseable non-empty JSON object"
+    if skill_name == "planner" and not successors:
+        return "planner output did not contain any valid nodes"
+    if skill_name == "formatter":
+        answer = parsed.get("final_answer")
+        if not isinstance(answer, str) or not answer.strip():
+            return "formatter output missing required non-empty final_answer"
+    if skill_name == "critic":
+        verdict = parsed.get("verdict")
+        if verdict not in ("pass", "fail"):
+            return "critic output missing required verdict of pass or fail"
+    if skill_name == "coder":
+        code = parsed.get("code")
+        if not isinstance(code, str) or not code.strip():
+            return "coder output missing required non-empty code"
+    return None
+
+
 # ── per-node execution ───────────────────────────────────────────────────────
 
 async def run_skill(skill: Skill, node_id: str, graph_nodes,
@@ -273,6 +332,21 @@ async def run_skill(skill: Skill, node_id: str, graph_nodes,
     question = node_meta.get("question") if isinstance(node_meta, dict) else None
     rendered = render_prompt(skill, query, resolved, failure_report,
                              memory_hits=memory_hits, question=question)
+    word_count_evidence = (
+        _critic_word_count_evidence(query, resolved)
+        if skill.name in ("critic", "formatter")
+        else None
+    )
+    if word_count_evidence and skill.name == "critic":
+        prompt_evidence = {
+            key: value for key, value in word_count_evidence.items()
+            if key != "draft"
+        }
+        rendered += (
+            "\n\nDETERMINISTIC WHITESPACE WORD-COUNT EVIDENCE:\n"
+            + json.dumps(prompt_evidence, ensure_ascii=False, indent=2)
+            + "\nUse this computed evidence; do not estimate the word count yourself."
+        )
     started = time.time()
 
     if skill.name == "sandbox_executor":
@@ -287,7 +361,10 @@ async def run_skill(skill: Skill, node_id: str, graph_nodes,
                 elapsed_s=time.time() - started,
             ), rendered
         from sandbox import run_python
-        out = run_python(code)
+        # run_python uses subprocess.run(), which is synchronous. Running it
+        # directly here blocks the event loop and turns an asyncio.gather()
+        # frontier into sequential execution.
+        out = await asyncio.to_thread(run_python, code)
         return AgentResult(
             success=(out["exit_code"] == 0 and not out["timed_out"]),
             agent_name=skill.name, output=out,
@@ -320,6 +397,53 @@ async def run_skill(skill: Skill, node_id: str, graph_nodes,
             temperature=skill.temperature,
         )
     parsed = parse_skill_json(reply.get("text", ""))
+    # Recovery remains a visible Planner -> Summariser -> Critic branch, but
+    # an exact one-word mechanical correction should not depend on an LLM
+    # successfully recounting the same sentence. The candidate is generated
+    # conservatively in recovery.py and attached only when safe.
+    repair_candidate = (
+        node_meta.get("repair_candidate")
+        if isinstance(node_meta, dict)
+        else None
+    )
+    if (
+        skill.name == "summariser"
+        and isinstance(repair_candidate, str)
+        and repair_candidate.strip()
+    ):
+        parsed["summary"] = repair_candidate.strip()
+        parsed["mechanical_repair_applied"] = True
+
+    # A Critic verdict may not contradict a deterministic failed count.
+    if (
+        skill.name == "critic"
+        and word_count_evidence
+        and not word_count_evidence["passes"]
+    ):
+        parsed["verdict"] = "fail"
+        parsed["rationale"] = (
+            "Deterministic whitespace count found "
+            f"{word_count_evidence['actual_count']} words, not "
+            f"{word_count_evidence['required_count']}."
+        )
+
+    # Once a Critic has passed an exact-count draft, formatting is a copy
+    # operation. Rephrasing at the terminal node would invalidate the very
+    # constraint the Critic just checked.
+    critic_passed = any(
+        isinstance(item, dict)
+        and item.get("kind") == "upstream"
+        and isinstance(item.get("output"), dict)
+        and item["output"].get("verdict") == "pass"
+        for item in resolved
+    )
+    if (
+        skill.name == "formatter"
+        and critic_passed
+        and word_count_evidence
+        and word_count_evidence["passes"]
+    ):
+        parsed["final_answer"] = word_count_evidence["draft"]
 
     # Lift orchestrator-recognised fields out of the skill's JSON.
     # NOTES_RUNS feedback P0 #1: malformed successors used to be silently
@@ -353,6 +477,18 @@ async def run_skill(skill: Skill, node_id: str, graph_nodes,
             elapsed_s=time.time() - started,
             provider=reply.get("provider", ""),
             error=err,
+        ), rendered
+
+    contract_error = _output_contract_error(skill.name, parsed, successors)
+    if contract_error:
+        return AgentResult(
+            success=False,
+            agent_name=skill.name,
+            output=parsed,
+            successors=successors,
+            elapsed_s=time.time() - started,
+            provider=reply.get("provider", ""),
+            error=contract_error,
         ), rendered
 
     return AgentResult(

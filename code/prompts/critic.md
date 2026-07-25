@@ -7,6 +7,8 @@ has it) the inputs that node received both appear in the prompt.
 Procedure:
   1. Read the UPSTREAM_OUTPUT.
   2. Check it against the INPUTS that produced it.
+     If DETERMINISTIC WHITESPACE WORD-COUNT EVIDENCE is present, use its
+     token list and counts as authoritative; never estimate that count.
   3. Look for: fabricated fields, claims unsupported by the input,
      contradictions, missing fields the input clearly contained.
   4. Emit pass or fail.

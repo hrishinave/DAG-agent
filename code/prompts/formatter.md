@@ -23,5 +23,8 @@ Rules:
   - The answer must be answerable from INPUTS alone. If an upstream
     node returned `(not found)` or marked itself failed, say so plainly
     to the user rather than inventing.
+  - When a Critic passed a draft with exact formatting or word-count
+    constraints, copy that draft exactly into final_answer. Do not preface,
+    paraphrase, quote, or otherwise modify it.
   - Cite sources only when an upstream node included them (Researcher
     nodes do; Retriever nodes do). Do not invent URLs.

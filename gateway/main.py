@@ -49,6 +49,14 @@ TIER_TO_ORDER = {
     "LARGE": ["gemini", "groq", "nvidia", "cerebras", "github", "openrouter", "ollama"],
 }
 
+
+def _prefer_candidates(candidates: list[str], preferred: Optional[str]) -> list[str]:
+    """Move a soft preference to the front without removing fallbacks."""
+    if not preferred or preferred not in candidates:
+        return list(candidates)
+    return [preferred] + [p for p in candidates if p != preferred]
+
+
 # Router envelope: cap the sample at ~800 chars (first 400 + last 400).
 # Keeps router input under 400 tokens regardless of worker payload size, so
 # routing decisions never burn through router quota on big prompts.
@@ -292,17 +300,18 @@ async def chat(req: ChatRequest):
     prompt_text = "".join(str(m.get("content", "")) for m in messages)
     est = _est_tokens(messages, system_blocks, req.max_tokens)
     explicit_override = bool(req.provider)
+    preferred_provider: Optional[str] = None
     required_caps = _required_caps(req)
 
-    # V8: if the caller tagged the request with an agent name and did not
-    # pin a provider explicitly, apply agent_routing.yaml's preferred provider.
-    # This mutates req.provider so the rest of the function (router-pick,
-    # candidate-narrowing, single-candidate-wait) sees the pin.
+    # V8: agent_routing.yaml expresses a preference, not a hard binding.
+    # Keep it separate from req.provider so a preferred provider that is
+    # rate-limited, cooling down, or failing can fall through to the rest of
+    # the normal candidate ladder. Only a caller-supplied provider= is an
+    # explicit override.
     if req.agent and not req.provider:
         pinned = AGENT_ROUTING.get(req.agent)
         if pinned and pinned in router.providers:
-            req.provider = pinned
-            explicit_override = True
+            preferred_provider = pinned
 
     # V8: retry-on-5xx with `retries` surfaced in the response. The
     # per-provider failover loop below already rotates providers on
@@ -314,7 +323,7 @@ async def chat(req: ChatRequest):
     # V3: auto_route runs a router-LLM classifier first and uses tier-specific
     # failover order. Explicit `provider` overrides routing (caller knows best).
     router_decision: Optional[RouterDecision] = None
-    if req.auto_route and not req.provider:
+    if req.auto_route and not explicit_override:
         router_decision = await _classify_tier(req, req.auto_route, router_pool, prompt_text)
         if router_decision.tier == "HUGE":
             raise HTTPException(
@@ -332,6 +341,9 @@ async def chat(req: ChatRequest):
         candidates = [p for p in tier_order if p in router.providers]
     else:
         candidates = router.candidates(req.provider) if req.provider else list(router.order)
+
+    if preferred_provider and not explicit_override:
+        candidates = _prefer_candidates(candidates, preferred_provider)
 
     if req.provider and not candidates:
         raise HTTPException(400, f"unknown provider '{req.provider}'. Try one of: {list(router.providers)} or shortcuts {list(SHORTCUTS)}")

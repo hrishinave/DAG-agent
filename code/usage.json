@@ -1,11 +1,11 @@
 {
-  "month": "2026-06",
+  "month": "2026-07",
   "tavily": {
-    "count": 1,
+    "count": 2,
     "errors": 0
   },
   "duckduckgo": {
-    "count": 7,
+    "count": 4,
     "errors": 0
   }
 }

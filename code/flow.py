@@ -1,4 +1,4 @@
-"""Session 8 — growing-graph orchestrator.
+""" — growing-graph orchestrator.
 
 The agent's loop becomes a NetworkX DiGraph. Each node is a skill; edges
 carry typed AgentResult payloads. The graph GROWS at runtime via five
@@ -71,6 +71,36 @@ class Graph:
     def has_running(self) -> bool:
         return any(d["status"] == "running" for _, d in self.g.nodes(data=True))
 
+    def _gate_planner_formatters(self, added: list[str]) -> None:
+        """Ensure an explicit Planner-created Critic gates the Formatter.
+
+        Models sometimes emit both ``target -> critic`` and
+        ``target -> formatter`` while describing the critic as being "before"
+        the formatter. The graph, not the prose, controls readiness. Add the
+        missing critic dependency so a failed verdict can skip the formatter
+        before it runs.
+        """
+        added_set = set(added)
+        for critic_nid in added:
+            if self.g.nodes[critic_nid]["skill"] != "critic":
+                continue
+            targets = [
+                inp for inp in self.g.nodes[critic_nid]["inputs"]
+                if inp.startswith("n:") and inp in self.g.nodes
+            ]
+            if not targets:
+                continue
+            target_nid = targets[0]
+            for child_nid in list(self.g.successors(target_nid)):
+                if child_nid == critic_nid or child_nid not in added_set:
+                    continue
+                if self.g.nodes[child_nid]["skill"] != "formatter":
+                    continue
+                self.g.add_edge(critic_nid, child_nid)
+                child_inputs = self.g.nodes[child_nid]["inputs"]
+                if critic_nid not in child_inputs:
+                    child_inputs.append(critic_nid)
+
     def extend_from(self, src_nid: str, result: AgentResult,
                     *, registry: SkillRegistry) -> list[str]:
         """Splice in dynamic successors, static internal_successors, and
@@ -82,14 +112,31 @@ class Graph:
         without knowing the integer ids the orchestrator will hand out."""
         added: list[str] = []
         src_def = registry.get(self.g.nodes[src_nid]["skill"])
+        src_metadata = self.g.nodes[src_nid].get("metadata") or {}
+        recovery_lineage: dict = {}
+        if src_def.name == "planner" and src_metadata.get("recovery_root"):
+            recovery_lineage = {
+                "recovery_root": src_metadata["recovery_root"],
+                "recovery_attempt": src_metadata.get("recovery_attempt", 1),
+                "failure_report": src_metadata.get("failure_report"),
+            }
+            if src_metadata.get("repair_candidate"):
+                recovery_lineage["repair_candidate"] = src_metadata["repair_candidate"]
 
         # Pass 1: add the new nodes; build a label → assigned-id map.
         label_to_id: dict[str, str] = {}
         pending: list[tuple[str, list[str]]] = []
         for spec in result.successors:
-            label = (spec.metadata or {}).get("label")
+            node_metadata = dict(spec.metadata or {})
+            # Every node emitted by a recovery Planner belongs to the same
+            # original failed branch. Propagate that stable identity so a
+            # second Critic failure cannot reset the one-recovery cap merely
+            # because the replacement writer has a new node id.
+            for key, value in recovery_lineage.items():
+                node_metadata.setdefault(key, value)
+            label = node_metadata.get("label")
             new_id = self.add_node(spec.skill, inputs=[],
-                                   metadata=spec.metadata)
+                                   metadata=node_metadata)
             added.append(new_id)
             if isinstance(label, str) and label:
                 label_to_id[label] = new_id
@@ -147,8 +194,33 @@ class Graph:
                 self.g.add_edge(src_nid, new_id)
 
         for child_skill in src_def.internal_successors:
-            nid = self.add_node(child_skill, inputs=[src_nid])
-            added.append(nid)
+            # A Planner may explicitly emit the configured internal successor.
+            # Reuse it rather than adding a duplicate. If the Planner connected
+            # another consumer directly to the source (for example
+            # coder -> formatter), splice the internal successor into that edge
+            # and update the consumer's data input as well.
+            existing_children = list(self.g.successors(src_nid))
+            matching = [
+                child for child in existing_children
+                if self.g.nodes[child]["skill"] == child_skill
+            ]
+            if matching:
+                internal_nid = matching[0]
+            else:
+                internal_nid = self.add_node(child_skill, inputs=[src_nid])
+                added.append(internal_nid)
+
+            for child_nid in existing_children:
+                if child_nid == internal_nid:
+                    continue
+                if self.g.has_edge(src_nid, child_nid):
+                    self.g.remove_edge(src_nid, child_nid)
+                self.g.add_edge(internal_nid, child_nid)
+                child_inputs = self.g.nodes[child_nid]["inputs"]
+                self.g.nodes[child_nid]["inputs"] = [
+                    internal_nid if inp == src_nid else inp
+                    for inp in child_inputs
+                ]
 
         # Critic auto-insertion: place a Critic before each newly-added
         # child so the child only runs after Critic passes.
@@ -161,6 +233,9 @@ class Graph:
                 )
                 self.g.add_edge(critic_nid, child_nid)
                 added.append(critic_nid)
+
+        if src_def.name == "planner":
+            self._gate_planner_formatters(added)
 
         return added
 
@@ -231,8 +306,18 @@ class Executor:
                 graph.mark(nid, "running")
             store.write_graph(graph.g)
 
-            outcomes = await asyncio.gather(*[self._run_one(nid, graph, sid, query, store, memory_hits)
-                                              for nid in ready])
+            layer_started = time.perf_counter()
+            outcomes = await asyncio.gather(*[
+                self._run_one(nid, graph, sid, query, store, memory_hits)
+                for nid in ready
+            ])
+            layer_elapsed = time.perf_counter() - layer_started
+            branch_times = [result.elapsed_s for _, result, _ in outcomes]
+            print(
+                f"[flow] layer {','.join(ready)} wall={layer_elapsed:.2f}s "
+                f"branch_max={max(branch_times, default=0.0):.2f}s "
+                f"branch_sum={sum(branch_times):.2f}s"
+            )
 
             for nid, result, prompt in outcomes:
                 executed_count += 1

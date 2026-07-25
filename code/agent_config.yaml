@@ -7,9 +7,9 @@
 # Fields:
 #   prompt              path to the system prompt, relative to S8/code/
 #   description         one-line summary (shown in dashboards / replay)
-#   provider_pin        OPTIONAL preferred provider; overridden by
-#                       agent_routing.yaml in the gateway if set there.
-#                       Most pins live in the gateway side, not here.
+#   provider_pin        OPTIONAL hard provider override. A hard pin disables
+#                       gateway failover, so normally leave this unset and use
+#                       gateway/agent_routing.yaml for preference + fallback.
 #   tools_allowed       which MCP tools this skill may call. Empty list
 #                       means the skill is text-only and never calls a
 #                       tool through the gateway's tool-use channel.
@@ -80,9 +80,10 @@ sandbox_executor:
 coder:
   prompt: prompts/coder.md
   internal_successors: [sandbox_executor]
-  temperature: 0.2
-  max_tokens: 1500
-  description: STUB. Student assignment for Session 8. Emits Python code; the orchestrator hands it to sandbox_executor next.
+  tools_allowed: []
+  temperature: 0.1         # code generation benefits from consistency
+  max_tokens: 2500         # leave room for a complete self-contained script
+  description: Produces a self-contained Python 3 program for computation, transformation, or file generation; automatically followed by sandbox_executor.
 
 browser:
   prompt: prompts/browser.md

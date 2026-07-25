@@ -20,10 +20,46 @@ The orchestrator imports `plan_recovery` and acts on the returned
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Literal
 
 RecoveryReason = Literal["transient", "validation_error", "upstream_failure"]
 RecoveryAction = Literal["skip", "replan", "critic_fail"]
+
+_REMOVABLE_FILLER_WORDS = (
+    "efficient", "efficiently", "effective", "effectively", "clearly",
+    "directly", "successfully", "also", "very", "really", "overall",
+)
+
+
+def _word_count_repair_candidate(target_output: object, rationale: str) -> str | None:
+    """Build a conservative correction for a one-word surplus.
+
+    This is intentionally narrow: it only removes a known filler word when
+    the Critic states the required count and the rejected summary is exactly
+    one token over. Semantic rewrites remain the Summariser's job.
+    """
+    if not isinstance(target_output, dict):
+        return None
+    summary = target_output.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        return None
+    required_match = re.search(r"\bnot\s+(\d+)\b", rationale, re.IGNORECASE)
+    if not required_match:
+        required_match = re.search(
+            r"\bexactly\s+(\d+)\s+whitespace", rationale, re.IGNORECASE,
+        )
+    if not required_match:
+        return None
+    required = int(required_match.group(1))
+    tokens = summary.split()
+    if len(tokens) != required + 1:
+        return None
+    for index, token in enumerate(tokens):
+        bare = token.strip(".,;:!?()[]{}\"'").lower()
+        if bare in _REMOVABLE_FILLER_WORDS:
+            return " ".join(tokens[:index] + tokens[index + 1:])
+    return None
 
 
 def classify_failure(error_text: str) -> RecoveryReason:
@@ -114,22 +150,71 @@ def handle_critic_verdict(nid: str, result, graph, recovered_branches: dict,
         for inp in graph.g.nodes[nid]["inputs"]:
             if inp.startswith("n:") and inp in graph.g.nodes:
                 target_nid = inp; break
-    if not child_nid:
-        succs = list(graph.g.successors(nid))
-        child_nid = succs[0] if succs else None
-    if child_nid and child_nid in graph.g.nodes:
-        graph.mark(child_nid, "skipped")
-    if target_nid and not recovered_branches.get(target_nid):
-        recovered_branches[target_nid] = True
+    target_md = (
+        graph.g.nodes[target_nid].get("metadata") or {}
+        if target_nid and target_nid in graph.g.nodes
+        else {}
+    )
+    # A recovery Planner creates a replacement writer with a new node id.
+    # Keying the retry cap to that new id gives every replacement a fresh
+    # retry and creates an unbounded writer -> critic -> planner loop. Keep
+    # the original failed writer as the stable branch identity instead.
+    recovery_root = target_md.get("recovery_root") or target_nid
+    recovery_attempt = target_md.get("recovery_attempt", 0)
+    try:
+        recovery_attempt = int(recovery_attempt)
+    except (TypeError, ValueError):
+        recovery_attempt = 0
+    succs = list(graph.g.successors(nid))
+    child_nids = [
+        child for child in ([child_nid] if child_nid else []) + succs
+        if child and child in graph.g.nodes
+    ]
+    child_nids = list(dict.fromkeys(child_nids))
+    if not child_nid and child_nids:
+        child_nid = child_nids[0]
+    for child in child_nids:
+        graph.mark(child, "skipped")
+    already_recovered = (
+        recovery_attempt >= 1
+        or (recovery_root and recovered_branches.get(recovery_root))
+    )
+    if target_nid and recovery_root and not already_recovered:
+        recovered_branches[recovery_root] = True
         rationale = (result.output or {}).get("rationale", "(no rationale)")
-        fr = f"critic failed target={target_nid} child={child_nid} rationale={rationale}"
+        target_result = graph.g.nodes[target_nid].get("result")
+        target_output = getattr(target_result, "output", None)
+        repair_candidate = _word_count_repair_candidate(target_output, rationale)
+        actual_count = None
+        if isinstance(target_output, dict):
+            summary = target_output.get("summary")
+            if isinstance(summary, str):
+                actual_count = len(summary.split())
+        fr = (
+            f"critic failed target={target_nid} recovery_root={recovery_root} "
+            f"child={child_nid} rationale={rationale}; "
+            f"rejected_output={target_output!r}; "
+            f"deterministic_actual_whitespace_word_count={actual_count}; "
+            f"mechanically_valid_repair_candidate={repair_candidate!r}. "
+            f"Create one corrected replacement "
+            f"branch that directly fixes the stated defect."
+        )
+        recovery_metadata = {
+            "failure_report": fr,
+            "recovers": target_nid,
+            "recovery_root": recovery_root,
+            "recovery_attempt": 1,
+            "recovery_reason": "critic_fail",
+        }
+        if repair_candidate:
+            recovery_metadata["repair_candidate"] = repair_candidate
         rec_nid = graph.add_node("planner", inputs=["USER_QUERY"],
-                                 metadata={"failure_report": fr,
-                                           "recovers": target_nid,
-                                           "recovery_reason": "critic_fail"})
-        print(f"  ↪ critic-fail recovery: planner node {rec_nid} for {target_nid}")
-    elif target_nid:
-        cap_hit.append(target_nid)
-        print(f"  ↪ critic-fail on {target_nid} already recovered once; "
+                                 metadata=recovery_metadata)
+        print(f"  ↪ critic-fail recovery: planner node {rec_nid} for "
+              f"{target_nid} (root {recovery_root})")
+    elif recovery_root:
+        cap_hit.append(recovery_root)
+        print(f"  ↪ critic-fail on {target_nid} (root {recovery_root}) "
+              f"already recovered once; "
               f"CAP HIT — branch skipped, final will reflect missing data")
     return True

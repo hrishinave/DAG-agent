@@ -2415,5 +2415,306 @@
     "goal_id": null,
     "confidence": 1.0,
     "created_at": "2026-06-02T18:03:10.924173"
+  },
+  {
+    "id": "mem:fab36b2e",
+    "kind": "fact",
+    "keywords": [
+      "hello"
+    ],
+    "descriptor": "hello",
+    "value": {
+      "raw": "hello"
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-a78ea334",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-22T23:52:07.480878"
+  },
+  {
+    "id": "mem:3dd1eada",
+    "kind": "fact",
+    "keywords": [
+      "hello"
+    ],
+    "descriptor": "hello",
+    "value": {
+      "raw": "hello"
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-7d918726",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T00:03:13.226083"
+  },
+  {
+    "id": "mem:5dda6c75",
+    "kind": "fact",
+    "keywords": [
+      "hello"
+    ],
+    "descriptor": "hello",
+    "value": {
+      "raw": "hello"
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-073dee0b",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T00:04:54.758512"
+  },
+  {
+    "id": "mem:ff9fd4d3",
+    "kind": "fact",
+    "keywords": [
+      "hello"
+    ],
+    "descriptor": "hello",
+    "value": {
+      "raw": "hello"
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-40e12de4",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T00:09:18.390235"
+  },
+  {
+    "id": "mem:e80f6cec",
+    "kind": "scratchpad",
+    "keywords": [
+      "hello",
+      "greeting",
+      "salutation"
+    ],
+    "descriptor": "Greeting message 'hello'",
+    "value": {
+      "raw": "hello"
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-69736517",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T00:14:35.597178"
+  },
+  {
+    "id": "mem:30eafefb",
+    "kind": "scratchpad",
+    "keywords": [
+      "read",
+      "path",
+      "file",
+      "text",
+      "access",
+      "nonexistent"
+    ],
+    "descriptor": "Request to read the contents of /nonexistent/path.txt",
+    "value": {
+      "raw": "Read /nonexistent/path.txt and tell me what's in it."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-c38bd724",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T00:16:21.628727"
+  },
+  {
+    "id": "mem:be8d77fd",
+    "kind": "fact",
+    "keywords": [
+      "lagos",
+      "cairo",
+      "kinshasa",
+      "population",
+      "growth rate"
+    ],
+    "descriptor": "Current populations and growth rates for Lagos, Cairo, and Kinshasa",
+    "value": {
+      "raw": "For Lagos, Cairo, and Kinshasa, find current populations and growth rates\nand tell me which is growing fastest."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-91c088fc",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T00:17:20.270560"
+  },
+  {
+    "id": "mem:99cce149",
+    "kind": "scratchpad",
+    "keywords": [
+      "claude shannon",
+      "information theory",
+      "wikipedia",
+      "biography",
+      "contributions",
+      "dates"
+    ],
+    "descriptor": "Request to extract Claude Shannon biography data and information theory contributions from https://en.wikipedia.org/wiki/Claude_Shannon",
+    "value": {
+      "raw": "Fetch https://en.wikipedia.org/wiki/Claude_Shannon and tell me his birth\ndate, death date, and three key contributions to information theory."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-f56bda6b",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T00:18:52.062185"
+  },
+  {
+    "id": "mem:37d322f8",
+    "kind": "scratchpad",
+    "keywords": [
+      "python",
+      "dag",
+      "concurrency",
+      "sandbox",
+      "parallel",
+      "jobs"
+    ],
+    "descriptor": "DAG-concurrency test running Alpha (2s), Beta (4s), and Gamma (6s) independent Python jobs",
+    "value": {
+      "raw": "Run the following three independent Python jobs:\n\n1. Alpha: wait 2 seconds, then print {job: alpha, waited_seconds: 2}.\n2. Beta: wait 4 seconds, then print {job: beta, waited_seconds: 4}.\n3. Gamma: wait 6 seconds, then print {job: gamma, waited_seconds: 6}.\n\nUse exactly one Coder node for each job. The three Coder nodes must be independent siblings with no dependencies between them, and each must run through its own automatically created SandboxExecutor. Do not combine the jobs into one Python program and do not make one job wait for another.\n\nThis is a DAG-concurrency test. All three sandbox executions should occupy the same parallel layer."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-0e6cdf6e",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T20:07:13.060622"
+  },
+  {
+    "id": "mem:7f421d1f",
+    "kind": "scratchpad",
+    "keywords": [
+      "dag",
+      "parallel",
+      "recovery",
+      "summarizer",
+      "critic",
+      "planner"
+    ],
+    "descriptor": "Prompt engineering task to summarize a DAG orchestrator passage into exactly 12 words",
+    "value": {
+      "raw": "Summarize the passage below as exactly one sentence containing exactly 12 whitespace-separated words.\n\nThe sentence must:\n- contain the exact words \u201cDAG\u201d, \u201cparallel\u201d, and \u201crecovery\u201d exactly once each;\n- contain no bullets, heading, quotation marks, or colon;\n- remain supported by the passage.\n\nPassage:\nA directed acyclic graph orchestrator represents work as nodes connected by dependencies. Nodes without unresolved predecessors can run concurrently. A critic can reject an invalid result, after which a planner can create a replacement branch.\n\nUse a Summariser to produce the draft. Then use a Critic to verify the draft before formatting the final answer. The Critic must receive both the original query and the draft. It must explicitly count the whitespace-separated words and check every listed constraint. If the Critic fails the draft, invoke Planner recovery and produce a corrected draft that is checked by another Critic before returning the final answer."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-fe5bd915",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T20:32:02.040614"
+  },
+  {
+    "id": "mem:4c406fcf",
+    "kind": "scratchpad",
+    "keywords": [
+      "dag",
+      "parallel",
+      "recovery",
+      "summarizer",
+      "critic",
+      "planner",
+      "orchestrator"
+    ],
+    "descriptor": "Instruction to summarize passage about DAG orchestrator recovery and parallel nodes into 12 words",
+    "value": {
+      "raw": "Summarize the passage below as exactly one sentence containing exactly 12 whitespace-separated words.\n\nThe sentence must:\n- contain the exact words \u201cDAG\u201d, \u201cparallel\u201d, and \u201crecovery\u201d exactly once each;\n- contain no bullets, heading, quotation marks, or colon;\n- remain supported by the passage.\n\nPassage:\nA directed acyclic graph orchestrator represents work as nodes connected by dependencies. Nodes without unresolved predecessors can run concurrently. A critic can reject an invalid result, after which a planner can create a replacement branch.\n\nUse a Summariser to produce the draft. Then use a Critic to verify the draft before formatting the final answer. The Critic must receive both the original query and the draft. It must explicitly count the whitespace-separated words and check every listed constraint. If the Critic fails the draft, invoke Planner recovery and produce a corrected draft that is checked by another Critic before returning the final answer."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-eeb0c065",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T20:41:19.473238"
+  },
+  {
+    "id": "mem:e943593c",
+    "kind": "scratchpad",
+    "keywords": [
+      "dag",
+      "parallel",
+      "recovery",
+      "summarizer",
+      "critic",
+      "planner"
+    ],
+    "descriptor": "Instructions for DAG parallel recovery summarization task",
+    "value": {
+      "raw": "Summarize the passage below as exactly one sentence containing exactly 12 whitespace-separated words.\n\nThe sentence must:\n- contain the exact words \u201cDAG\u201d, \u201cparallel\u201d, and \u201crecovery\u201d exactly once each;\n- contain no bullets, heading, quotation marks, or colon;\n- remain supported by the passage.\n\nPassage:\nA directed acyclic graph orchestrator represents work as nodes connected by dependencies. Nodes without unresolved predecessors can run concurrently. A critic can reject an invalid result, after which a planner can create a replacement branch.\n\nUse a Summariser to produce the draft. Then use a Critic to verify the draft before formatting the final answer. The Critic must receive both the original query and the draft. It must explicitly count the whitespace-separated words and check every listed constraint. If the Critic fails the draft, invoke Planner recovery and produce a corrected draft that is checked by another Critic before returning the final answer."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-bd6b84f0",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T21:02:18.928315"
+  },
+  {
+    "id": "mem:46323c54",
+    "kind": "scratchpad",
+    "keywords": [
+      "dag",
+      "parallel",
+      "recovery",
+      "summarizer",
+      "critic",
+      "planner",
+      "constraints"
+    ],
+    "descriptor": "Instruction to summarize a passage regarding DAG, parallel, and recovery constraints into a 12-word sentence.",
+    "value": {
+      "raw": "Summarize the passage below as exactly one sentence containing exactly 12 whitespace-separated words.\n\nThe sentence must:\n- contain the exact words \u201cDAG\u201d, \u201cparallel\u201d, and \u201crecovery\u201d exactly once each;\n- contain no bullets, heading, quotation marks, or colon;\n- remain supported by the passage.\n\nPassage:\nA directed acyclic graph orchestrator represents work as nodes connected by dependencies. Nodes without unresolved predecessors can run concurrently. A critic can reject an invalid result, after which a planner can create a replacement branch.\n\nUse a Summariser to produce the draft. Then use a Critic to verify the draft before formatting the final answer. The Critic must receive both the original query and the draft. It must explicitly count the whitespace-separated words and check every listed constraint. If the Critic fails the draft, invoke Planner recovery and produce a corrected draft that is checked by another Critic before returning the final answer."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-18dfb01a",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T21:11:13.575835"
+  },
+  {
+    "id": "mem:70e89bc9",
+    "kind": "scratchpad",
+    "keywords": [
+      "python",
+      "dag",
+      "concurrency",
+      "sandboxexecutor",
+      "parallel",
+      "coder",
+      "jobs"
+    ],
+    "descriptor": "DAG-concurrency test with Alpha, Beta, and Gamma jobs using 3 independent Coder nodes",
+    "value": {
+      "raw": "Run the following three independent Python jobs:\n\n1. Alpha: wait 2 seconds, then print {job: alpha, waited_seconds: 2}.\n2. Beta: wait 4 seconds, then print {job: beta, waited_seconds: 4}.\n3. Gamma: wait 6 seconds, then print {job: gamma, waited_seconds: 6}.\n\nUse exactly one Coder node for each job. The three Coder nodes must be independent siblings with no dependencies between them, and each must run through its own automatically created SandboxExecutor. Do not combine the jobs into one Python program and do not make one job wait for another.\n\nThis is a DAG-concurrency test. All three sandbox executions should occupy the same parallel layer."
+    },
+    "artifact_id": null,
+    "embedding": null,
+    "source": "user_query",
+    "run_id": "s8-1f01f020",
+    "goal_id": null,
+    "confidence": 1.0,
+    "created_at": "2026-07-23T21:20:40.154834"
   }
 ]

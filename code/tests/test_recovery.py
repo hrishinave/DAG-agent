@@ -24,7 +24,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest
-from recovery import classify_failure, handle_critic_verdict, plan_recovery
+from recovery import (
+    _word_count_repair_candidate,
+    classify_failure,
+    handle_critic_verdict,
+    plan_recovery,
+)
 from schemas import AgentResult
 
 
@@ -159,6 +164,31 @@ def _fail_result() -> AgentResult:
                        output={"verdict": "fail", "rationale": "syllables off"})
 
 
+def test_word_count_repair_removes_only_known_filler_for_one_word_surplus() -> None:
+    output = {
+        "summary": (
+            "The DAG orchestrator enables parallel work execution and supports "
+            "efficient branch error recovery."
+        ),
+    }
+    candidate = _word_count_repair_candidate(
+        output,
+        "The draft contains 13 whitespace-separated words, not 12.",
+    )
+    assert candidate == (
+        "The DAG orchestrator enables parallel work execution and supports "
+        "branch error recovery."
+    )
+    assert len(candidate.split()) == 12
+
+
+def test_word_count_repair_refuses_unsafe_rewrite() -> None:
+    assert _word_count_repair_candidate(
+        {"summary": "one two three four"},
+        "The draft contains four words, not 3.",
+    ) is None
+
+
 def test_critic_fail_auto_inserted_splices_planner_and_skips_child() -> None:
     g = _StubGraph()
     _seed_critic_branch(g, auto_inserted=True)
@@ -186,6 +216,22 @@ def test_critic_fail_explicit_critic_derives_target_and_child_from_graph() -> No
     assert cap == []
 
 
+def test_critic_fail_skips_every_gated_child() -> None:
+    g = _StubGraph()
+    _seed_critic_branch(g, auto_inserted=False)
+    g.g.add_node("n:f2", skill="formatter", status="pending",
+                 inputs=["n:c"], metadata={})
+    g.g.add_edge("n:c", "n:f2")
+    recovered: dict[str, bool] = {}
+    cap: list[str] = []
+
+    handled = handle_critic_verdict("n:c", _fail_result(), g, recovered, cap)
+
+    assert handled is True
+    assert ("n:f", "skipped") in g._marks
+    assert ("n:f2", "skipped") in g._marks
+
+
 def test_critic_fail_cap_fires_on_second_failure_for_same_target() -> None:
     g = _StubGraph()
     _seed_critic_branch(g, auto_inserted=True)
@@ -195,6 +241,34 @@ def test_critic_fail_cap_fires_on_second_failure_for_same_target() -> None:
     assert handled is True
     assert cap == ["n:t"], "cap-hit should be surfaced for future logging"
     assert [a[1] for a in g._added] == [], "no second planner should be queued"
+
+
+def test_critic_fail_cap_follows_replacement_node_lineage() -> None:
+    g = _StubGraph()
+    _seed_critic_branch(g, auto_inserted=True)
+    # Model the writer and Critic emitted by the first recovery Planner. The
+    # writer has a new node id but retains the original branch identity.
+    g.g.remove_node("n:t")
+    g.g.remove_node("n:c")
+    g.g.add_node(
+        "n:t2", skill="summariser", status="complete",
+        inputs=["USER_QUERY"],
+        metadata={"recovery_root": "n:t", "recovery_attempt": 1},
+    )
+    g.g.add_node(
+        "n:c2", skill="critic", status="complete", inputs=["n:t2"],
+        metadata={"target": "n:t2", "child": "n:f"},
+    )
+    g.g.add_edge("n:t2", "n:c2")
+    g.g.add_edge("n:c2", "n:f")
+    recovered: dict[str, bool] = {}
+    cap: list[str] = []
+
+    handled = handle_critic_verdict("n:c2", _fail_result(), g, recovered, cap)
+
+    assert handled is True
+    assert cap == ["n:t"]
+    assert [a[1] for a in g._added] == [], "replacement must not earn a fresh retry"
 
 
 def test_critic_pass_returns_false_no_splice() -> None:

@@ -7,7 +7,13 @@ Procedure:
   1. Read the input.
   2. Identify the load-bearing claims (the facts, dates, names, numbers
      a downstream reader would have to know).
-  3. Emit a short summary that preserves them. Aim for 4–8 sentences for
+  3. Treat every mechanical constraint in USER_QUERY or QUESTION as
+     mandatory. For an exact whitespace-separated word count, draft the
+     summary, split it on whitespace, count every token, and revise until
+     the count is exact. Also verify required/forbidden words and punctuation.
+     If FAILURE provides a mechanically_valid_repair_candidate and it remains
+     supported by the source, use that candidate exactly as the summary.
+  4. Emit a short summary that preserves the claims. Aim for 4–8 sentences for
      a paper-length input; one paragraph for a single-page input.
 
 Output schema (JSON, no prose, no markdown fences):
